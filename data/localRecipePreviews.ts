@@ -1,3 +1,4 @@
+import { withPhotoWrite } from '../lib/accountDeletion.js'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -36,7 +37,7 @@ export async function storeLibraryPhoto(recipe: LibraryRecipe, userId: string) {
   const bucket = supabase.storage.from(process.env.SUPABASE_STORAGE_BUCKET ?? 'recipe-photos')
   const path = `${userId}/${randomUUID()}.jpg`
   const bytes = readFileSync(new URL(`${recipe.id}.jpg`, assetPath))
-  const { error } = await bucket.upload(path, bytes, { contentType: 'image/jpeg' })
+  const { error } = await withPhotoWrite(userId, () => bucket.upload(path, bytes, { contentType: 'image/jpeg' }))
   if (error) throw error
   return {
     url: bucket.getPublicUrl(path).data.publicUrl,

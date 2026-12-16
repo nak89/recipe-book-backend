@@ -1,25 +1,27 @@
-//This is a middleware, whenever the routes hits an endpoint we have to do requireAuth to check for authorization before
-//allowing to proceed to any other endpoint
-//Doing this saves time instead of writing a auth check for every endpoint
-//We can just put this in front of each of them
-
 import type { Request, Response, NextFunction } from 'express'
 import { supabase } from '../supabase.js'
+import { prisma } from '../lib/database.js'
+import { HttpError } from '../httpError.js'
 
-export async function requireAuth(req: Request, res: Response, next: NextFunction) {
-    const authHeader = req.headers.authorization
+async function authenticatedUser(req: Request) {
+  const header = req.headers.authorization
+  if (!header?.startsWith('Bearer ') || !header.slice(7)) throw new HttpError(401, 'No token provided')
+  const { data, error } = await supabase.auth.getUser(header.slice(7))
+  if (error || !data.user) throw new HttpError(401, 'Invalid or expired token')
+  return data.user.id
+}
 
-    if(!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ error: 'No token provided '})
-    }
+// A pending account may repeat its own deletion, but cannot use other APIs.
+export async function verifySession(req: Request, _res: Response, next: NextFunction) {
+  req.userId = await authenticatedUser(req)
+  next()
+}
 
-    const token = authHeader.split(' ')[1]
-
-    const { data, error } = await supabase.auth.getUser(token)
-    if (error || !data.user) {
-        return res.status(401).json({ error: 'Invalid or expired token' })
-    }
-
-    req.userId = data.user.id
-    next()
+export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
+  const userId = await authenticatedUser(req)
+  if (await prisma.accountDeletion.findUnique({ where: { userId } })) {
+    throw new HttpError(403, 'Account closed')
+  }
+  req.userId = userId
+  next()
 }

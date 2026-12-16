@@ -145,8 +145,22 @@ function withSizeLimit<T extends z.ZodType>(schema: T) {
   )
 }
 
-export const createRecipeSchema = withSizeLimit(recipeBaseSchema)
-export const updateRecipeSchema = withSizeLimit(recipeBaseSchema)
+// A missing field leaves an existing value alone. Explicit null clears it.
+// Keep the AI response format separate: every draft key must be present.
+const recipeWriteSchema = recipeBaseSchema.extend({
+  description: recipeBaseSchema.shape.description.nullable(),
+  difficulty: recipeBaseSchema.shape.difficulty.nullish(),
+  totalMinutes: recipeBaseSchema.shape.totalMinutes.nullish(),
+  servings: recipeBaseSchema.shape.servings.nullish(),
+  cuisine: recipeBaseSchema.shape.cuisine.nullable(),
+  mealtime: recipeBaseSchema.shape.mealtime.nullable(),
+})
+export const createRecipeSchema = withSizeLimit(recipeWriteSchema.extend({
+  tools: recipeBaseSchema.shape.tools.default([]),
+}))
+export const updateRecipeSchema = withSizeLimit(recipeWriteSchema.extend({
+  tools: recipeBaseSchema.shape.tools.optional(),
+}))
 
 export const recipeDraftTextSchema = z.strictObject({
   text: z.string().trim().min(1).max(8000),
@@ -344,7 +358,7 @@ export const credentialsSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters').max(128),
 })
 
-export type RecipeInput = z.infer<typeof recipeBaseSchema>
+export type RecipeInput = z.infer<typeof createRecipeSchema>
 
 /** Flattens a ZodError into the { error, details } shape the clients expect. */
 export function formatZodError(error: z.ZodError) {

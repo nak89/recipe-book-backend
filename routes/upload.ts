@@ -1,3 +1,4 @@
+import { withPhotoWrite } from '../lib/accountDeletion.js'
 import { Router } from 'express'
 import multer from 'multer'
 import { randomUUID } from 'node:crypto'
@@ -30,7 +31,7 @@ router.post('/', requireAuth, boundedMultipart(upload), async (req, res) => {
 
   const path = `${req.userId}/${randomUUID()}.${photo.ext}`
   const storage = supabase.storage.from(bucket)
-  const { error } = await storage.upload(path, photo.data, { contentType: photo.contentType })
+  const { error } = await withPhotoWrite(req.userId!, () => storage.upload(path, photo.data, { contentType: photo.contentType }))
   if (error) throw error
   res.json({ url: storage.getPublicUrl(path).data.publicUrl })
 })

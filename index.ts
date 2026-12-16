@@ -7,6 +7,8 @@ import cors from 'cors'
 import helmet from 'helmet'
 import { Prisma } from '@prisma/client'
 import { prisma } from './lib/database.js'
+import accountRoutes from './routes/account.js'
+import { startDeletionWorker } from './lib/accountDeletion.js'
 import authRoutes from './routes/auth.js'
 import { requireAuth } from './middleware/auth.js'
 import uploadRoutes from './routes/upload.js'
@@ -94,6 +96,7 @@ app.use(
 )
 
 app.use(express.json({ limit: '100kb', inflate: false }))
+app.use('/account', authLimiter, accountRoutes)
 app.use('/auth', authLimiter, authRoutes) //using the auth routes before allowing user to hit endpoint
 
 //home endpoint
@@ -1108,5 +1111,6 @@ app.use(notFoundHandler)
 app.use(errorHandler)
 
 app.listen(PORT, () => {
+  startDeletionWorker()
   console.log(`Server running on http://localhost:${PORT}`)
 })

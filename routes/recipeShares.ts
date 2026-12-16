@@ -1,3 +1,4 @@
+import { withPhotoWrite } from '../lib/accountDeletion.js'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { Router, type Request } from 'express'
 import type { Prisma } from '@prisma/client'
@@ -138,7 +139,7 @@ router.post('/:token/copy', uploadLimiter, requireAuth, async (req: Request<{ to
     let photoUrl = photo?.publicUrl
     if (photo?.path) {
       const target = `${userId}/${randomUUID()}.${photo.path.split('.').at(-1)}`
-      const { error } = await storage.copy(photo.path, target)
+      const { error } = await withPhotoWrite(userId, () => storage.copy(photo.path!, target))
       if (error) throw new HttpError(502, 'The recipe photo could not be copied')
       copiedPath = target
       photoUrl = storage.getPublicUrl(target).data.publicUrl
