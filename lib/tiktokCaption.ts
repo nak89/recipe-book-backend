@@ -23,10 +23,32 @@ export function parseTikTokVideoUrl(raw: string): URL | null {
 const postData = z.object({
   __DEFAULT_SCOPE__: z.object({
     'webapp.video-detail': z.object({
-      itemInfo: z.object({ itemStruct: z.object({ id: z.string(), desc: z.string() }) }),
+      itemInfo: z.object({ itemStruct: z.object({
+        id: z.string(), desc: z.string().nullish(), video: z.unknown().optional(),
+      }) }),
     }),
   }),
 })
+
+export function readTikTokPost(html: string, source: string) {
+  const url = parseTikTokVideoUrl(source)
+  const id = url?.pathname.match(postPath)?.[1]
+  if (!id) return
+  const payload = html.match(/<script\b[^>]*\sid=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1]
+  if (!payload) return
+  try {
+    const parsed = postData.safeParse(JSON.parse(payload))
+    if (!parsed.success) return
+    const item = parsed.data.__DEFAULT_SCOPE__['webapp.video-detail'].itemInfo.itemStruct
+    if (item.id !== id) return
+    const caption = item.desc?.trim()
+    return { caption: caption && caption.length <= maxCaptionLength ? caption : undefined, video: item.video }
+  } catch { /* TikTok may return a verification page instead of post data. */ }
+}
+
+export function readTikTokCaption(html: string, source: string): string | undefined {
+  return readTikTokPost(html, source)?.caption
+}
 
 export async function fetchTikTokCaption(source: string, signal: AbortSignal): Promise<string | undefined> {
   let url = parseTikTokVideoUrl(source)
@@ -48,7 +70,6 @@ export async function fetchTikTokCaption(source: string, signal: AbortSignal): P
       if (!url || !postPath.test(url.pathname)) return
       response = await fetch(url, options)
     }
-    const id = url.pathname.match(postPath)?.[1]
     if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) {
       await response.body?.cancel()
       return
@@ -71,13 +92,7 @@ export async function fetchTikTokCaption(source: string, signal: AbortSignal): P
     } finally {
       await reader.cancel()
     }
-    const payload = html.match(/<script\b[^>]*\sid=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i)?.[1]
-    if (!payload) return
-    const parsed = postData.safeParse(JSON.parse(payload))
-    if (!parsed.success) return
-    const item = parsed.data.__DEFAULT_SCOPE__['webapp.video-detail'].itemInfo.itemStruct
-    const caption = item.desc.trim()
-    if (item.id === id && caption.length <= maxCaptionLength) return caption || undefined
+    return readTikTokCaption(html, url.href)
   } catch {
     signal.throwIfAborted()
     // Missing post data or a lookup timeout can fall back to the other inputs.

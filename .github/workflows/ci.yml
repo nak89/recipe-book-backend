@@ -27,5 +27,5 @@ jobs:
         run: npx prisma generate
       - name: Typecheck
         run: npx tsc --noEmit
-      - name: Run security tests
+      - name: Run security and import tests
         run: npm run test:security

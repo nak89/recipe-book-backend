@@ -3,10 +3,16 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import express from 'express'
 import { prisma } from '../lib/database.js'
-import { supabase } from '../supabase.js'
-import { enroll, freshPassword, processDeletion, withPhotoWrite } from '../lib/accountDeletion.js'
 import { errorHandler } from '../middleware/errorHandler.js'
-import account from '../routes/account.js'
+
+const local = process.env.TEST_ERASURE_DB === 'yes' && /^postgresql:\/\/\w+@localhost:\d+\/postgres\?host=\/[\w/.-]+$/.test(process.env.DATABASE_URL ?? '') && process.env.SUPABASE_URL === 'http://127.0.0.1:54321'
+// Always use fixture Supabase clients in this worker, even with local .env files.
+process.env.SUPABASE_URL = 'http://127.0.0.1:54321'
+process.env.SUPABASE_SECRET_KEY = 'fixture-secret'
+process.env.SUPABASE_PUBLISHABLE_KEY = 'fixture-public'
+const { supabase } = await import('../supabase.js')
+const { enroll, freshPassword, processDeletion, withPhotoWrite } = await import('../lib/accountDeletion.js')
+const { default: account } = await import('../routes/account.js')
 
 function jwt(sub: string, age = 0) {
   const amr = [{ method: 'password', timestamp: Math.floor(Date.now()/1000) - age }]
@@ -19,7 +25,6 @@ test('requires a recent password event for the verified identity', () => {
   }
 })
 
-const local = process.env.TEST_ERASURE_DB === 'yes' && /^postgresql:\/\/\w+@localhost:\d+\/postgres\?host=\/[\w/.-]+$/.test(process.env.DATABASE_URL ?? '') && process.env.SUPABASE_URL === 'http://127.0.0.1:54321'
 test('isolated deletion integration', { skip: !local }, async t => {
   const a = randomUUID(), b = randomUUID()
   const where = { userId: a }
